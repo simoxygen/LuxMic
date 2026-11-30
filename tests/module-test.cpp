@@ -109,8 +109,8 @@ void run(const char *module_path, const char *data_path) {
     obs_properties_destroy(properties);
 
     const std::string loaded = summary_of(filter);
-    require(loaded.rfind("Active\nDPDFNet8", 0) == 0,
-            "default settings did not load the bundled DPDFNet8 model: " +
+    require(loaded.rfind("Active\nDPDFNet2", 0) == 0,
+            "default settings did not load the bundled DPDFNet2 model: " +
                 loaded);
 
     obs_source_filter_add(source, filter);

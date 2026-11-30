@@ -1452,6 +1452,13 @@ obs_properties_t *filter_properties(void *data) {
       props, SETTING_OUTPUT_GAIN_DB, obs_module_text("LuxMic.Gain"), -12.0,
       12.0, 0.1);
   obs_property_float_set_suffix(gain, " dB");
+  // Hidden. Kept so tests and logs can read what the filter is doing.
+  if (data) {
+    FilterStatus status = static_cast<DpdfnetFilter *>(data)->status();
+    obs_property_t *summary = obs_properties_add_text(
+        props, "status_summary", status.summary.c_str(), OBS_TEXT_INFO);
+    obs_property_set_visible(summary, false);
+  }
   return props;
 }
 #else
