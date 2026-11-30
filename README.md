@@ -15,7 +15,7 @@ LuxMic is a fork of [obs-dpdfnet](https://github.com/orienw/obs-dpdfnet) by orie
 
 | Setting | What it does |
 | --- | --- |
-| EQ preset | Clean and Clear: high-pass 80 Hz, -3 dB at 280 Hz and -2 dB at 500 Hz (mud), +2.5 dB at 3.2 kHz (presence), +1 dB shelf above 10 kHz. Podcast (warm, Rode style): high-pass 70 Hz, +2 dB at 120 Hz (warmth), -3 dB at 300 Hz and -1.5 dB at 600 Hz, +2 dB at 3 kHz, +0.5 dB shelf above 9 kHz. Boomy Voice Fix: high-pass 100 Hz, -3 dB at 140 Hz and 260 Hz, -2 dB at 450 Hz, +2.5 dB at 3.5 kHz. |
+| EQ preset | Clean and Clear: high-pass 80 Hz, -3 dB at 280 Hz and -2 dB at 500 Hz (mud), +2.5 dB at 3.2 kHz (presence), +1 dB shelf above 10 kHz. Podcast (warm, Rode style): high-pass 70 Hz, +2.5 dB at 100 Hz (broad warmth and body), -3 dB at 300 Hz and -1.5 dB at 600 Hz, +2 dB at 3 kHz, +0.5 dB shelf above 9 kHz. Boomy Voice Fix: high-pass 100 Hz, -3 dB at 140 Hz and 260 Hz, -2 dB at 450 Hz, +2.5 dB at 3.5 kHz. |
 | EQ strength | Scales every EQ gain (100% = as designed). |
 | De-esser | Dynamic cut around 6.3 kHz, only while S sounds exceed a threshold (up to 4 / 6 / 9 dB for Light / Medium / Strong). |
 | Compressor | Gentle 2:1, Medium 3:1, Strong 4:1, soft knee, with makeup gain. |
@@ -27,6 +27,7 @@ The EQ values are starting points, not a measurement of any one microphone. Use 
 
 - High-pass 70-100 Hz (deep voices can use 80 Hz or lower, thin sounding means lower it): [RODE voice EQ guide](https://rodecast.org/guides/voice-eq), [Jeff Pierson](https://jeffapierson.com/journal_tools/training/08-audio-production/04-eq-and-compression.html).
 - Mud and boxiness cut, 2-4 dB around 200-400 Hz, narrow cuts, only a few small cuts needed; 1-2 dB of warmth around 100-200 Hz; leave 600 Hz-4 kHz mostly alone; avoid big boosts above 8 kHz because they sound sizzly: In The Mix, [Make Your Voice Sound Better - Vocal EQ Zones](https://www.youtube.com/watch?v=pjMCyLsRNig).
+- Podcast curve: high-pass at 70-80 Hz, cut the low-mids (300 Hz up to 1 kHz) where echo and room sound live, add a few dB of body around 100 Hz, a small top boost only if the voice is not already bright; compression around 3:1 with about 3 dB of gain reduction and a soft knee, and not so hard that it sounds squashed: [EQ and Compression for Podcast Vocals](https://www.youtube.com/watch?v=CUPtHj5c1No).
 - Presence +2-3 dB at 3-5 kHz and a 200-400 Hz cut for booming voices: [TunedMic spoken-voice chain](https://tunedmic.com/blog/radio-voice), [Podigy](https://podigy.co/blog/podcasters-eq).
 - Male sibilance sits lower, about 5-8 kHz (often near 6-7 kHz), with 3-6 dB of reduction as a typical de-esser setting: [Audiospectra, male vocals](https://audiospectra.net/mixing-male-vocals/), [Audiospectra, de-essing](https://audiospectra.net/vocal-de-essing/), [n-f.pro de-esser settings](https://n-f.pro/blog/de-esser-einstellungen-vocals/). LuxMic's de-esser listens at 6 kHz and cuts at 6.3 kHz, up to 4 / 6 / 9 dB.
 

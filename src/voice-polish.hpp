@@ -16,8 +16,8 @@
 namespace luxmic {
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr size_t MAX_CHANNELS = 8;
-constexpr size_t MAX_BANDS = 6;
+constexpr size_t LX_CHANNELS = 8;
+constexpr size_t LX_BANDS = 6;
 
 inline float db_to_amp(float db) { return std::pow(10.0f, db / 20.0f); }
 
@@ -133,7 +133,7 @@ struct BandSpec {
 // air above 9 kHz. Cuts are narrow and targeted; no broad bass lift.
 struct PresetSpec {
   float hp_hz;
-  std::array<BandSpec, MAX_BANDS> bands;
+  std::array<BandSpec, LX_BANDS> bands;
   int count;
 };
 
@@ -150,7 +150,7 @@ inline PresetSpec preset_spec(Preset p) {
             5};
   case Preset::Podcast:
     return {70.f,
-            {{{BandSpec::Peak, 120.f, 2.0f, 0.9f},
+            {{{BandSpec::Peak, 100.f, 2.5f, 0.8f},
               {BandSpec::Peak, 300.f, -3.0f, 1.2f},
               {BandSpec::Peak, 600.f, -1.5f, 1.3f},
               {BandSpec::Peak, 3000.f, 2.0f, 1.0f},
@@ -220,7 +220,7 @@ public:
 
   // In-place. Never produces NaN/Inf and never exceeds +-0.98.
   void process(size_t channel, float *x, size_t frames) {
-    if (!configured_ || !p_.enabled || !x || channel >= MAX_CHANNELS) return;
+    if (!configured_ || !p_.enabled || !x || channel >= LX_CHANNELS) return;
     ChannelState &s = st_[channel];
     const bool use_ds = p_.deess != DeEss::Off;
     const bool use_comp = p_.comp != Comp::Off;
@@ -295,19 +295,19 @@ private:
     BiquadCoef ds_coef;
     float ds_cut_db = 0;
     uint32_t tick = 0;
-    std::array<Biquad, MAX_BANDS> eq;
+    std::array<Biquad, LX_BANDS> eq;
     float ds_env = 0, c_env = 0, lim_gain = 1.0f;
   };
   Params p_;
   double fs_ = 48000;
   bool configured_ = false;
   int nbands_ = 0;
-  std::array<BiquadCoef, MAX_BANDS> eq_;
+  std::array<BiquadCoef, LX_BANDS> eq_;
   BiquadCoef hp_, ss_;
   float ds_thresh_ = 1, ds_max_db_ = 0, ds_att_ = 0, ds_rel_ = 0;
   float c_thresh_db_ = 0, c_ratio_ = 1, c_makeup_db_ = 0, c_makeup_ = 1,
         c_att_ = 0, c_rel_ = 0, lim_rel_ = 0;
-  std::array<ChannelState, MAX_CHANNELS> st_;
+  std::array<ChannelState, LX_CHANNELS> st_;
 };
 
 } // namespace luxmic

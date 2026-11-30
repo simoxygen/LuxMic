@@ -27,7 +27,7 @@ int main() {
     {Preset::CleanClear, 280, -3.6, -2.2, "clean mud cut"},
     {Preset::CleanClear, 3200, 1.8, 3.2, "clean presence"},
     {Preset::CleanClear, 1000, -1.0, 1.0, "clean 1k near flat"},
-    {Preset::Podcast, 120, 1.0, 2.6, "podcast warmth"},
+    {Preset::Podcast, 100, 1.5, 3.0, "podcast warmth"},
     {Preset::Podcast, 300, -3.6, -2.0, "podcast mud cut"},
     {Preset::BoomyFix, 140, -4.5, -2.5, "boomy boom cut"},
     {Preset::BoomyFix, 260, -5.2, -2.5, "boomy mud cut"},
