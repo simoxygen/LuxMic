@@ -1,0 +1,165 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dsp-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Voice polish DSP test
+        run: |
+          g++ -std=c++17 -O2 -Wall tests/voice-polish-test.cpp -o /tmp/vp-test
+          /tmp/vp-test
+
+  build-and-test:
+    runs-on: windows-2025
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test Windows scripts
+        shell: pwsh
+        run: |
+          ./tests/install-windows-tests.ps1
+          ./tests/update-windows-tests.ps1
+
+      # The tests run on the current OBS, and the module test also loads the
+      # plugin into the oldest OBS it supports, the one it is built against.
+      - name: Download OBS runtimes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./scripts/dependency-versions.ps1
+          $runtimes = [ordered]@{
+            OBS_INSTALL_DIR = $DpdfnetCurrentObsVersion
+            OBS_MINIMUM_INSTALL_DIR = $DpdfnetMinimumObsVersion
+          }
+          New-Item -ItemType Directory -Force build/obs-runtime | Out-Null
+          foreach ($variable in $runtimes.Keys) {
+            $version = $runtimes[$variable]
+            $expected = $DpdfnetKnownObsRuntimeHashes[$version]
+            if (!$expected) { throw "No pinned hash for the OBS $version runtime" }
+            $zip = "build/obs-runtime/OBS-Studio-$version-Windows-x64.zip"
+            gh release download $version `
+              --repo obsproject/obs-studio `
+              --pattern "OBS-Studio-$version-Windows-x64.zip" `
+              --dir build/obs-runtime
+            if ($LASTEXITCODE -ne 0) { throw "Could not download the OBS $version runtime" }
+            $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) {
+              throw "OBS $version runtime hash mismatch: expected $expected, got $actual"
+            }
+            Expand-Archive $zip "build/obs-runtime/$version"
+            $obsDll = Get-ChildItem "build/obs-runtime/$version" -Recurse `
+              -Filter obs.dll | Where-Object { $_.FullName -match 'bin\\64bit\\obs\.dll$' } |
+              Select-Object -First 1
+            if (!$obsDll) { throw "The OBS $version archive contains no x64 obs.dll" }
+            $obsRoot = Split-Path (Split-Path (Split-Path $obsDll.FullName))
+            "$variable=$obsRoot" | Out-File $env:GITHUB_ENV -Append
+          }
+
+      - name: Verify generated model fixtures
+        shell: pwsh
+        run: |
+          python -m pip install onnx==1.21.0
+          python tests/generate_model_contract_fixtures.py build/generated-fixtures
+          $expected = Get-ChildItem tests/fixtures/model-contract -Filter *.onnx
+          $generatedFiles = Get-ChildItem build/generated-fixtures -Filter *.onnx
+          $nameDrift = Compare-Object `
+            ($expected.Name | Sort-Object) `
+            ($generatedFiles.Name | Sort-Object)
+          if ($nameDrift) { throw "Tracked and generated fixture sets differ" }
+          foreach ($file in $expected) {
+            $generated = Join-Path build/generated-fixtures $file.Name
+            if (!(Test-Path $generated)) { throw "Missing generated fixture $($file.Name)" }
+            $left = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
+            $right = (Get-FileHash $generated -Algorithm SHA256).Hash
+            if ($left -ne $right) { throw "Fixture drift: $($file.Name)" }
+          }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          ./scripts/build-windows-msvc.ps1 -ObsInstallDir $env:OBS_INSTALL_DIR
+
+      - name: Test
+        shell: pwsh
+        run: |
+          ./scripts/test-windows.ps1 `
+            -ObsInstallDir $env:OBS_INSTALL_DIR `
+            -MinimumObsInstallDir $env:OBS_MINIMUM_INSTALL_DIR `
+            -RequireCleanProvenance
+
+      - name: Benchmark
+        shell: pwsh
+        run: |
+          ./scripts/benchmark-windows.ps1 -ObsInstallDir $env:OBS_INSTALL_DIR
+
+      - name: Upload benchmark report
+        uses: actions/upload-artifact@v7
+        with:
+          name: processor-benchmark
+          path: build/processor-benchmark.txt
+
+      - name: Package release candidate
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          . ./scripts/dependency-versions.ps1
+          ./scripts/release-windows.ps1 `
+            -Version $DpdfnetDefaultPluginVersion `
+            -ObsInstallDir $env:OBS_INSTALL_DIR `
+            -SkipBuild
+
+      - name: Upload release candidate
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-release
+          if-no-files-found: error
+          path: |
+            build/obs-dpdfnet-*-windows-x64.zip
+            build/release-notes-v*.md
+            build/release-commit-v*.txt
+            build/msvc/Release/tests-passed.txt
+
+  release:
+    needs: [build-and-test, dsp-test]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '*-release'
+          merge-multiple: true
+          path: build
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          zip="build/obs-dpdfnet-$version-windows-x64.zip"
+          if [ ! -f "$zip" ]; then
+            echo "::error::$GITHUB_REF_NAME does not match the version in VERSION"
+            exit 1
+          fi
+          cp "$zip" build/LuxMic-Windows.zip
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" \
+            --prerelease \
+            --title "LuxMic $version" \
+            --notes-file "build/release-notes-v$version.md" \
+            build/LuxMic-Windows.zip
