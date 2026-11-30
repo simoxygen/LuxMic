@@ -112,6 +112,17 @@ jobs:
             -ObsInstallDir $env:OBS_INSTALL_DIR `
             -SkipBuild
 
+      - name: Build installer exe
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          . ./scripts/dependency-versions.ps1
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DVersion=$DpdfnetDefaultPluginVersion" scripts/luxmic.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Copy-Item build/LuxMic-Setup.exe build/LuxMic-Setup-built.exe
+
       - name: Upload release candidate
         if: github.event_name == 'push'
         uses: actions/upload-artifact@v7
@@ -120,6 +131,7 @@ jobs:
           if-no-files-found: error
           path: |
             build/obs-dpdfnet-*-windows-x64.zip
+            build/LuxMic-Setup.exe
             build/release-notes-v*.md
             build/release-commit-v*.txt
             build/msvc/Release/tests-passed.txt
@@ -153,4 +165,5 @@ jobs:
             --prerelease \
             --title "LuxMic $version" \
             --notes-file "build/release-notes-v$version.md" \
-            build/LuxMic-Windows.zip
+            build/LuxMic-Windows.zip \
+            $(ls build/LuxMic-Setup.exe 2>/dev/null)

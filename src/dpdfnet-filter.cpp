@@ -309,12 +309,15 @@ public:
     controls.wet_mix = std::clamp(
         obs_data_get_double(settings, SETTING_WET_MIX) / 100.0, 0.0, 1.0);
 #ifndef DPDFNET_FILTER_TEST_HOOKS
-    controls.attenuation_limit_db = 40.0; // fixed "balanced" suppression
+    controls.attenuation_limit_db = 60.0; // fixed at the maximum
     controls.wet_mix = 1.0;
 #endif
     controls.output_gain = dpdfnet_db_to_amp(
         obs_data_get_double(settings, SETTING_OUTPUT_GAIN_DB));
     controls.bypass = obs_data_get_bool(settings, SETTING_BYPASS);
+#ifndef DPDFNET_FILTER_TEST_HOOKS
+    controls.bypass = false; // always on; use the eye icon in OBS to bypass
+#endif
     const bool show_details = obs_data_get_bool(settings, SETTING_SHOW_DETAILS);
     const uint32_t obs_rate = audio_output_get_sample_rate(obs_get_audio());
     const size_t obs_channels =
@@ -1429,19 +1432,9 @@ void set_tooltip(obs_property_t *property, const char *key) {
 }
 
 #ifndef DPDFNET_FILTER_TEST_HOOKS
-bool power_clicked(obs_properties_t *, obs_property_t *, void *data) {
-  if (data)
-    static_cast<DpdfnetFilter *>(data)->toggle_power();
-  return true;
-}
-
 // LuxMic: the whole UI is an ON/OFF button, one quality list and a gain slider.
 obs_properties_t *filter_properties(void *data) {
   obs_properties_t *props = obs_properties_create();
-  const bool on = !data || !static_cast<DpdfnetFilter *>(data)->is_bypassed();
-  obs_properties_add_button2(props, "power",
-                             obs_module_text(on ? "LuxMic.On" : "LuxMic.Off"),
-                             power_clicked, data);
   obs_property_t *selection = obs_properties_add_list(
       props, SETTING_MODEL_SELECTION, obs_module_text("LuxMic.Strength"),
       OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
