@@ -290,8 +290,10 @@ public:
 #ifndef DPDFNET_FILTER_TEST_HOOKS
     // LuxMic offers only the two bundled models; an old custom choice falls
     // back to the lighter one.
+    const bool had_selection =
+        obs_data_has_user_value(settings, SETTING_MODEL_SELECTION);
     std::string selection = migrate_model_selection(settings);
-    if (selection != DPDFNET_MODEL_QUALITY)
+    if (!had_selection || selection != DPDFNET_MODEL_QUALITY)
       selection = DPDFNET_MODEL_LOW_CPU;
     const int input_channel = -1; // mix all channels, as for a mono mic
 #else
