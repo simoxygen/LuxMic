@@ -169,4 +169,4 @@ if (Test-Path $ModelManifest) {
 }
 
 Write-Host "Installed obs-dpdfnet to $PluginRoot"
-Write-Host "Restart OBS and add DPDFNet Noise Suppression as an audio filter."
+Write-Host "Restart OBS and add LuxMic Noise Suppression + Voice Polish as an audio filter."

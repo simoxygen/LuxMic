@@ -84,7 +84,7 @@ void run(const char *module_path, const char *data_path) {
 
   const char *display_name = obs_source_get_display_name(FILTER_ID);
   require(display_name && std::string(display_name) ==
-                              "DPDFNet Noise Suppression",
+                              "LuxMic Noise Suppression + Voice Polish",
           "the filter name is not translated");
 
   struct obs_source_info source_info = {};
