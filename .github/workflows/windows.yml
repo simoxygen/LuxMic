@@ -11,15 +11,6 @@ permissions:
   contents: read
 
 jobs:
-  dsp-test:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - name: Voice polish DSP test
-        run: |
-          g++ -std=c++17 -O2 -Wall tests/voice-polish-test.cpp -o /tmp/vp-test
-          /tmp/vp-test
-
   build-and-test:
     runs-on: windows-2025
 
@@ -134,7 +125,7 @@ jobs:
             build/msvc/Release/tests-passed.txt
 
   release:
-    needs: [build-and-test, dsp-test]
+    needs: [build-and-test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:

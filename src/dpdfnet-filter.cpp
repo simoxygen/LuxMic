@@ -18,7 +18,6 @@
 #include <mutex>
 #include <sstream>
 #include <string>
-#include "voice-polish.hpp"
 #include <thread>
 #include <utility>
 
@@ -38,13 +37,6 @@ constexpr const char *SETTING_WET_MIX = "wet_mix";
 constexpr const char *SETTING_OUTPUT_GAIN_DB = "output_gain_db";
 constexpr const char *SETTING_BYPASS = "bypass";
 constexpr const char *SETTING_SHOW_DETAILS = "show_details";
-constexpr const char *SETTING_POLISH_ENABLED = "polish_enabled";
-constexpr const char *SETTING_POLISH_PRESET = "polish_preset";
-constexpr const char *SETTING_POLISH_EQ_AMOUNT = "polish_eq_amount";
-constexpr const char *SETTING_POLISH_HIGH_PASS = "polish_high_pass";
-constexpr const char *SETTING_POLISH_DEESS = "polish_deess";
-constexpr const char *SETTING_POLISH_COMP = "polish_comp";
-constexpr const char *SETTING_POLISH_LIMITER = "polish_limiter";
 
 constexpr const char *QUALITY_MODEL_FILE = "models/dpdfnet8_48khz_hr.onnx";
 constexpr const char *LOW_CPU_MODEL_FILE = "models/dpdfnet2_48khz_hr.onnx";
@@ -277,47 +269,51 @@ public:
     }
   }
 
+  bool is_bypassed() const {
+    obs_data_t *settings = obs_source_get_settings(source_);
+    const bool bypass = obs_data_get_bool(settings, SETTING_BYPASS);
+    obs_data_release(settings);
+    return bypass;
+  }
+
+  void toggle_power() {
+    obs_data_t *settings = obs_source_get_settings(source_);
+    obs_data_set_bool(settings, SETTING_BYPASS,
+                      !obs_data_get_bool(settings, SETTING_BYPASS));
+    obs_source_update(source_, settings);
+    obs_data_release(settings);
+  }
+
   void update(obs_data_t *settings) {
     std::lock_guard<std::mutex> update_lock(update_mutex_);
 
+#ifndef DPDFNET_FILTER_TEST_HOOKS
+    // LuxMic offers only the two bundled models; an old custom choice falls
+    // back to the lighter one.
+    std::string selection = migrate_model_selection(settings);
+    if (selection != DPDFNET_MODEL_QUALITY)
+      selection = DPDFNET_MODEL_LOW_CPU;
+    const int input_channel = -1; // mix all channels, as for a mono mic
+#else
     const std::string selection = migrate_model_selection(settings);
-    const std::string requested_path = selected_model_path(settings, selection);
     const int input_channel =
         static_cast<int>(obs_data_get_int(settings, SETTING_INPUT_CHANNEL));
+#endif
+    const std::string requested_path = selected_model_path(settings, selection);
     DpdfnetControls controls;
     controls.input_channel = input_channel;
     controls.attenuation_limit_db =
         obs_data_get_double(settings, SETTING_ATTENUATION_LIMIT_DB);
     controls.wet_mix = std::clamp(
         obs_data_get_double(settings, SETTING_WET_MIX) / 100.0, 0.0, 1.0);
+#ifndef DPDFNET_FILTER_TEST_HOOKS
+    controls.attenuation_limit_db = 40.0; // fixed "balanced" suppression
+    controls.wet_mix = 1.0;
+#endif
     controls.output_gain = dpdfnet_db_to_amp(
         obs_data_get_double(settings, SETTING_OUTPUT_GAIN_DB));
     controls.bypass = obs_data_get_bool(settings, SETTING_BYPASS);
     const bool show_details = obs_data_get_bool(settings, SETTING_SHOW_DETAILS);
-    {
-      luxmic::Params pp;
-      pp.enabled = obs_data_get_bool(settings, SETTING_POLISH_ENABLED);
-      pp.preset = static_cast<luxmic::Preset>(std::clamp<int>(
-          static_cast<int>(obs_data_get_int(settings, SETTING_POLISH_PRESET)), 0,
-          3));
-      pp.eq_amount = static_cast<float>(std::clamp(
-          obs_data_get_double(settings, SETTING_POLISH_EQ_AMOUNT) / 100.0, 0.0,
-          1.0));
-      pp.high_pass = obs_data_get_bool(settings, SETTING_POLISH_HIGH_PASS);
-      pp.deess = static_cast<luxmic::DeEss>(std::clamp<int>(
-          static_cast<int>(obs_data_get_int(settings, SETTING_POLISH_DEESS)), 0,
-          3));
-      pp.comp = static_cast<luxmic::Comp>(std::clamp<int>(
-          static_cast<int>(obs_data_get_int(settings, SETTING_POLISH_COMP)), 0,
-          3));
-      pp.limiter = obs_data_get_bool(settings, SETTING_POLISH_LIMITER);
-      const uint32_t rate = audio_output_get_sample_rate(obs_get_audio());
-      std::lock_guard<std::mutex> lock(mutex_);
-      polish_params_ = pp;
-      polish_rate_ = rate;
-      polish_.configure(polish_params_, rate);
-    }
-
     const uint32_t obs_rate = audio_output_get_sample_rate(obs_get_audio());
     const size_t obs_channels =
         std::clamp<size_t>(audio_output_get_channels(obs_get_audio()), 1,
@@ -674,19 +670,6 @@ public:
             reinterpret_cast<uint8_t *>(result.data[channel]);
       }
       output = &output_audio_;
-    }
-
-    if (output && output->frames) {
-      if (polish_rate_ != obs_rate) {
-        polish_rate_ = obs_rate;
-        polish_.configure(polish_params_, obs_rate);
-      }
-      for (size_t channel = 0; channel < obs_channels; ++channel) {
-        if (output->data[channel])
-          polish_.process(channel,
-                          reinterpret_cast<float *>(output->data[channel]),
-                          output->frames);
-      }
     }
 
     const uint64_t processing_finished = os_gettime_ns();
@@ -1297,9 +1280,6 @@ private:
   mutable std::mutex mutex_;
   mutable std::mutex update_mutex_;
   DpdfnetProcessor processor_;
-  luxmic::Chain polish_;
-  luxmic::Params polish_params_;
-  uint32_t polish_rate_ = 0;
   DpdfnetControls controls_;
   CallbackTimings timings_;
   DpdfnetRealtimeBudgetGuard realtime_guard_;
@@ -1347,8 +1327,13 @@ struct obs_audio_data *filter_audio(void *data, struct obs_audio_data *audio) {
 }
 
 void filter_defaults(obs_data_t *settings) {
+#ifndef DPDFNET_FILTER_TEST_HOOKS
+  obs_data_set_default_string(settings, SETTING_MODEL_SELECTION,
+                              DPDFNET_MODEL_LOW_CPU);
+#else
   obs_data_set_default_string(settings, SETTING_MODEL_SELECTION,
                               DPDFNET_MODEL_QUALITY);
+#endif
   obs_data_set_default_string(settings, SETTING_MODEL_PATH, "");
   obs_data_set_default_int(settings, SETTING_INPUT_CHANNEL, 0);
   obs_data_set_default_double(settings, SETTING_ATTENUATION_LIMIT_DB, 24.0);
@@ -1356,18 +1341,6 @@ void filter_defaults(obs_data_t *settings) {
   obs_data_set_default_double(settings, SETTING_OUTPUT_GAIN_DB, 0.0);
   obs_data_set_default_bool(settings, SETTING_BYPASS, false);
   obs_data_set_default_bool(settings, SETTING_SHOW_DETAILS, false);
-#ifdef DPDFNET_FILTER_TEST_HOOKS
-  // The inherited filter tests compare exact audio; they run with polish off.
-  obs_data_set_default_bool(settings, SETTING_POLISH_ENABLED, false);
-#else
-  obs_data_set_default_bool(settings, SETTING_POLISH_ENABLED, true);
-#endif
-  obs_data_set_default_int(settings, SETTING_POLISH_PRESET, 1);
-  obs_data_set_default_double(settings, SETTING_POLISH_EQ_AMOUNT, 100.0);
-  obs_data_set_default_bool(settings, SETTING_POLISH_HIGH_PASS, true);
-  obs_data_set_default_int(settings, SETTING_POLISH_DEESS, 2);
-  obs_data_set_default_int(settings, SETTING_POLISH_COMP, 1);
-  obs_data_set_default_bool(settings, SETTING_POLISH_LIMITER, true);
 }
 
 obs_text_info_type status_info_type(StatusSeverity severity) {
@@ -1453,6 +1426,35 @@ void set_tooltip(obs_property_t *property, const char *key) {
   obs_property_set_long_description(property, html.c_str());
 }
 
+#ifndef DPDFNET_FILTER_TEST_HOOKS
+bool power_clicked(obs_properties_t *, obs_property_t *, void *data) {
+  if (data)
+    static_cast<DpdfnetFilter *>(data)->toggle_power();
+  return true;
+}
+
+// LuxMic: the whole UI is an ON/OFF button, one quality list and a gain slider.
+obs_properties_t *filter_properties(void *data) {
+  obs_properties_t *props = obs_properties_create();
+  const bool on = !data || !static_cast<DpdfnetFilter *>(data)->is_bypassed();
+  obs_properties_add_button2(props, "power",
+                             obs_module_text(on ? "LuxMic.On" : "LuxMic.Off"),
+                             power_clicked, data);
+  obs_property_t *selection = obs_properties_add_list(
+      props, SETTING_MODEL_SELECTION, obs_module_text("LuxMic.Strength"),
+      OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+  obs_property_list_add_string(selection,
+                               obs_module_text("LuxMic.Model.Balanced"),
+                               DPDFNET_MODEL_LOW_CPU);
+  obs_property_list_add_string(selection, obs_module_text("LuxMic.Model.High"),
+                               DPDFNET_MODEL_QUALITY);
+  obs_property_t *gain = obs_properties_add_float_slider(
+      props, SETTING_OUTPUT_GAIN_DB, obs_module_text("LuxMic.Gain"), -12.0,
+      12.0, 0.1);
+  obs_property_float_set_suffix(gain, " dB");
+  return props;
+}
+#else
 obs_properties_t *filter_properties(void *data) {
   obs_properties_t *props = obs_properties_create();
   FilterStatus status;
@@ -1546,47 +1548,6 @@ obs_properties_t *filter_properties(void *data) {
                            obs_module_text("DPDFNet.Processing"),
                            OBS_GROUP_NORMAL, processing);
 
-  obs_properties_t *polish = obs_properties_create();
-  obs_properties_add_bool(polish, SETTING_POLISH_ENABLED,
-                          obs_module_text("LuxMic.Polish.Enabled"));
-  obs_property_t *preset = obs_properties_add_list(
-      polish, SETTING_POLISH_PRESET, obs_module_text("LuxMic.Polish.Preset"),
-      OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-  obs_property_list_add_int(preset, obs_module_text("LuxMic.Preset.Clean"), 1);
-  obs_property_list_add_int(preset, obs_module_text("LuxMic.Preset.Podcast"),
-                            2);
-  obs_property_list_add_int(preset, obs_module_text("LuxMic.Preset.Boomy"), 3);
-  obs_property_list_add_int(preset, obs_module_text("LuxMic.Preset.Flat"), 0);
-  set_tooltip(preset, "LuxMic.Polish.Preset.Tooltip");
-  obs_property_t *eq_amount = obs_properties_add_float_slider(
-      polish, SETTING_POLISH_EQ_AMOUNT, obs_module_text("LuxMic.Polish.Amount"),
-      0.0, 100.0, 5.0);
-  obs_property_float_set_suffix(eq_amount, "%");
-  set_tooltip(eq_amount, "LuxMic.Polish.Amount.Tooltip");
-  obs_properties_add_bool(polish, SETTING_POLISH_HIGH_PASS,
-                          obs_module_text("LuxMic.Polish.HighPass"));
-  obs_property_t *deess = obs_properties_add_list(
-      polish, SETTING_POLISH_DEESS, obs_module_text("LuxMic.Polish.DeEss"),
-      OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-  obs_property_list_add_int(deess, obs_module_text("LuxMic.Level.Off"), 0);
-  obs_property_list_add_int(deess, obs_module_text("LuxMic.Level.Light"), 1);
-  obs_property_list_add_int(deess, obs_module_text("LuxMic.Level.Medium"), 2);
-  obs_property_list_add_int(deess, obs_module_text("LuxMic.Level.Strong"), 3);
-  set_tooltip(deess, "LuxMic.Polish.DeEss.Tooltip");
-  obs_property_t *comp = obs_properties_add_list(
-      polish, SETTING_POLISH_COMP, obs_module_text("LuxMic.Polish.Comp"),
-      OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-  obs_property_list_add_int(comp, obs_module_text("LuxMic.Level.Off"), 0);
-  obs_property_list_add_int(comp, obs_module_text("LuxMic.Level.Gentle"), 1);
-  obs_property_list_add_int(comp, obs_module_text("LuxMic.Level.Medium"), 2);
-  obs_property_list_add_int(comp, obs_module_text("LuxMic.Level.Strong"), 3);
-  set_tooltip(comp, "LuxMic.Polish.Comp.Tooltip");
-  obs_properties_add_bool(polish, SETTING_POLISH_LIMITER,
-                          obs_module_text("LuxMic.Polish.Limiter"));
-  obs_properties_add_group(props, "polish_group",
-                           obs_module_text("LuxMic.Polish"), OBS_GROUP_NORMAL,
-                           polish);
-
   obs_properties_t *diagnostics = obs_properties_create();
   obs_property_t *details_toggle =
       obs_properties_add_bool(diagnostics, SETTING_SHOW_DETAILS,
@@ -1616,6 +1577,7 @@ obs_properties_t *filter_properties(void *data) {
                           OBS_TEXT_INFO);
   return props;
 }
+#endif
 } // namespace
 
 struct obs_source_info dpdfnet_filter_info = [] {

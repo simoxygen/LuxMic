@@ -207,7 +207,7 @@ if (![string]::IsNullOrWhiteSpace($SourceCommit) -and
 # 3. INSTALL.txt at the zip root.
 $InstallTxt = @"
 LuxMic $Version - Windows x64
-Noise suppression (DPDFNet) + voice polish (EQ presets, de-esser, compressor, limiter) for OBS Studio.
+Noise suppression (DPDFNet) for OBS Studio.
 Based on obs-dpdfnet by orienw (GPL-2.0-or-later).
 
 INSTALL
@@ -215,7 +215,7 @@ INSTALL
 2. Close OBS.
 3. Double-click install.bat (it asks Windows for admin permission, then copies everything).
 4. Open OBS: Audio Mixer -> gear next to your mic -> Filters -> + ->
-       LuxMic Noise Suppression + Voice Polish
+       LuxMic Noise Suppression
 
 REMOVE: double-click uninstall.bat.
 

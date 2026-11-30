@@ -558,9 +558,8 @@ void verify_no_processing_load(obs_properties_t *properties) {
 
 void verify_properties_layout(obs_properties_t *properties,
                               obs_data_t *settings) {
-  constexpr std::array<const char *, 5> root_order = {
-      "status_group", "processing_group", "polish_group", "diagnostics_group",
-      "version_info"};
+  constexpr std::array<const char *, 4> root_order = {
+      "status_group", "processing_group", "diagnostics_group", "version_info"};
   obs_property_t *root_property = obs_properties_first(properties);
   for (const char *expected : root_order) {
     require(root_property != nullptr, "settings layout is missing a root row");

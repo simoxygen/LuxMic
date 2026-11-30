@@ -2,7 +2,7 @@
 setlocal
 title LuxMic installer for OBS Studio
 echo.
-echo  LuxMic - noise suppression + voice polish for OBS Studio
+echo  LuxMic - noise suppression for OBS Studio
 echo  --------------------------------------------------------
 echo.
 
@@ -66,7 +66,7 @@ echo.
 echo  DONE. LuxMic is installed.
 echo.
 echo  In OBS: Audio Mixer ^> gear next to your mic ^> Filters ^> + ^>
-echo          "LuxMic Noise Suppression + Voice Polish"
+echo          "LuxMic Noise Suppression"
 echo  Tip: OBS Settings ^> Audio ^> Sample Rate 48 kHz.
 echo.
 pause
