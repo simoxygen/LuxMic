@@ -10,7 +10,7 @@ import onnx
 from onnx import TensorProto, helper, numpy_helper
 
 
-def optimize(model):
+def optimize(model, delay_hops=4):
     graph = model.graph
     nodes = {node.name: node for node in graph.node}
     initializers = {tensor.name: tensor for tensor in graph.initializer}
@@ -29,6 +29,8 @@ def optimize(model):
         blocks = [node.name.removesuffix("/intra_gru/GRU") for node in graph.node
                   if node.name.startswith(stack) and node.name.endswith("/intra_gru/GRU")]
         features = None
+        if not blocks:
+            continue
         for block in blocks:
             def node(suffix):
                 return nodes[f"{block}/{suffix}"]
@@ -90,7 +92,7 @@ def optimize(model):
     del graph.value_info[:]
     model.doc_string += "\nModified by obs-dpdfnet: frequency-major DPRNN layout for single-frame inference."
     # The original exports predate the output-delay metadata used by the plugin.
-    model.metadata_props.add(key="output_delay_hops", value="4")
+    model.metadata_props.add(key="output_delay_hops", value=str(delay_hops))
     onnx.checker.check_model(model, full_check=True)
 
 
@@ -98,14 +100,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="original Ceva ONNX file")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--delay-hops", type=int, default=4, help="output_delay_hops metadata value")
     args = parser.parse_args()
     manifest = json.loads((Path(__file__).resolve().parents[1] / "models/manifest.json").read_text())
     source = args.source.read_bytes()
     digest = hashlib.sha256(source).hexdigest()
     if not any(entry["upstreamSha256"] == digest for entry in manifest["models"]):
-        parser.error("input does not match either pinned upstream model")
+        parser.error(f"input {digest} does not match a pinned upstream model; add it to models/manifest.json")
     model = onnx.load_model_from_string(source)
-    optimize(model)
+    optimize(model, args.delay_hops)
     args.output.write_bytes(model.SerializeToString(deterministic=True))
 
 

@@ -12,6 +12,8 @@ directory.
   - Bundled files:
     - `models/dpdfnet8_48khz_hr.onnx`
     - `models/dpdfnet2_48khz_hr.onnx`
+    - `models/baseline_16khz.onnx`, `models/dpdfnet2_16khz.onnx`,
+      `models/dpdfnet4_16khz.onnx`, `models/dpdfnet8_16khz.onnx`
   - Source revision, sizes, and SHA-256 hashes are recorded in
     `models/manifest.json`.
   - License text: `LICENSES/Apache-2.0.txt`

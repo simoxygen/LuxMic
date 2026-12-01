@@ -8,9 +8,10 @@ Download `LuxMic-Setup.exe` from [Releases](../../releases), run it, click Next.
 
 In OBS: **Audio Mixer > gear next to your mic > Filters > + > LuxMic**.
 
-- **Strength:** Balanced (light) or High quality (heavier).
+- **Strength:** pick a model. The list goes from lightest to heaviest. 16 kHz models use less CPU but only keep voice up to 8 kHz. 48 kHz models keep the full range.
 - **Output gain:** volume after suppression.
 - To bypass it, click the eye icon next to the filter.
+- LuxMic asks Windows to keep OBS's audio thread at audio priority, so your voice is less likely to cut out when the PC is busy. If the CPU is fully maxed, LuxMic pauses noise suppression and passes your voice through instead of stuttering, then retries.
 
 Needs Windows 10/11 64-bit and OBS 32.0+. Unsigned, so Windows may warn once. Uninstall from Windows Settings > Apps.
 

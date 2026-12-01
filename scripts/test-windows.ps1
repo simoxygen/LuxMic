@@ -192,6 +192,19 @@ foreach ($ModelName in $DpdfnetDefaultModelNames) {
     }
 }
 
+# LuxMic's 16 kHz models: check each digest and run it through the smoke test.
+$Extra16kModels = @("baseline_16khz", "dpdfnet2_16khz", "dpdfnet4_16khz", "dpdfnet8_16khz")
+foreach ($ModelName in $Extra16kModels) {
+    $ModelPath = Join-Path $Root "models\$ModelName.onnx"
+    if (!(Test-Path $ModelPath)) { throw "Bundled model missing: $ModelPath" }
+    $Entry = $Manifest.models | Where-Object { $_.name -eq $ModelName }
+    if (!$Entry) { throw "Model $ModelName is missing from manifest.json" }
+    $Hash = (Get-FileHash $ModelPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($Hash -ne $Entry.sha256) {
+        throw "Model hash mismatch for $ModelName. Expected $($Entry.sha256), got $Hash"
+    }
+}
+
 $QualityModel = Join-Path $Root "models\dpdfnet8_48khz_hr.onnx"
 $LowCpuModel = Join-Path $Root "models\dpdfnet2_48khz_hr.onnx"
 $Fixtures = Join-Path $Root "tests\fixtures\model-contract"
@@ -212,6 +225,9 @@ function Invoke-TestExecutable {
 
 Invoke-TestExecutable -Name "dpdfnet-model-smoke" -Arguments @($QualityModel)
 Invoke-TestExecutable -Name "dpdfnet-model-smoke" -Arguments @($LowCpuModel)
+foreach ($ModelName in $Extra16kModels) {
+    Invoke-TestExecutable -Name "dpdfnet-model-smoke" -Arguments @((Join-Path $Root "models\$ModelName.onnx"))
+}
 Invoke-TestExecutable -Name "dpdfnet-model-contract-test" -Arguments @(
     $Fixtures, $QualityModel, $LowCpuModel
 )

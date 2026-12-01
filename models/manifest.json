@@ -17,6 +17,34 @@
       "sha256": "bcbf1881459aeecf5a3a0a570f6b3de2e0afe015c15fec79b7496117986f2a37",
       "size": 10448025,
       "upstreamSha256": "7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b"
+    },
+    {
+      "name": "baseline_16khz",
+      "file": "onnx/baseline.onnx",
+      "sha256": "29b348e78d24037e51fd0891d14f8a801f1b1d4daa1204504ed65529818ec62f",
+      "size": 8699433,
+      "upstreamSha256": "371d26182aff0e1e0d31354e24c81f79cd57458f5a7dd003fc10a7ebf64255e0"
+    },
+    {
+      "name": "dpdfnet2_16khz",
+      "file": "onnx/dpdfnet2.onnx",
+      "sha256": "70ce2af4639d6534a46774f532c8a9d136dc4d387a888212e7c07b904f18670d",
+      "size": 10135075,
+      "upstreamSha256": "4f0ee28935b4a32abecc717d745416976565834d839601acf43031094b4dc94c"
+    },
+    {
+      "name": "dpdfnet4_16khz",
+      "file": "onnx/dpdfnet4.onnx",
+      "sha256": "b1f48e3b1d7578c1e0d618c9d5f660309fd72f23eddd7da88e362a372a175e6f",
+      "size": 11568265,
+      "upstreamSha256": "42a386d3601922f474c4309927e1f471cce422e9bd8e3fd3967bb943bac36c01"
+    },
+    {
+      "name": "dpdfnet8_16khz",
+      "file": "onnx/dpdfnet8.onnx",
+      "sha256": "53b56d1fbe50c9b46158795e2f8eab340ce8fbb330708c87eaaa539d832ed7ab",
+      "size": 14434645,
+      "upstreamSha256": "899d4f23f3ff86edbffa8c537e4bcbdc49da1b4e84e0ef390611e0604a3b26cb"
     }
   ]
 }

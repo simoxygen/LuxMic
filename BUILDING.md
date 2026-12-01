@@ -148,6 +148,7 @@ Results are written per case under `build\quality-results\`, including listening
 
 - `dpdfnet8_48khz_hr.onnx` — default, best quality, higher CPU usage.
 - `dpdfnet2_48khz_hr.onnx` — lighter CPU alternative.
+- `baseline_16khz.onnx`, `dpdfnet2_16khz.onnx`, `dpdfnet4_16khz.onnx`, `dpdfnet8_16khz.onnx` — Ceva's 16 kHz models, converted with `scripts/optimize-model.py --delay-hops 4`. The 16 kHz models are not in the pinned-revision check (`compare-bundled-models.py` only verifies their digests); equivalence with the originals was checked with ONNX Runtime.
 
 To reproduce a bundled model, install `onnx==1.21.0` in a Python environment and pass the pinned upstream file to the converter:
 

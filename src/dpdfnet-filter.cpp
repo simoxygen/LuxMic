@@ -4,6 +4,13 @@
 #include "dpdfnet-realtime-guard.hpp"
 #include "dpdfnet-settings.hpp"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include <obs-module.h>
 #include <util/platform.h>
 
@@ -49,6 +56,44 @@ constexpr uint64_t OVERLOAD_PROBE_AUDIO_NS = 10'000'000'000ULL;
 // is half of this, about 2 s, long enough for a steady reading.
 constexpr uint64_t LOAD_WINDOW_NS = 4'000'000'000ULL;
 
+#ifdef _WIN32
+// LuxMic: runs the denoiser on a thread Windows keeps scheduled ahead of
+// ordinary programs (MMCSS "Pro Audio"), so a busy PC is less likely to
+// stall OBS's audio thread and cut the voice. Registered once per thread.
+class AudioThreadBoost {
+public:
+  AudioThreadBoost() {
+    library_ = LoadLibraryW(L"avrt.dll");
+    if (!library_)
+      return;
+    using SetFn = HANDLE(WINAPI *)(LPCWSTR, LPDWORD);
+    auto set = reinterpret_cast<SetFn>(
+        GetProcAddress(library_, "AvSetMmThreadCharacteristicsW"));
+    revert_ = reinterpret_cast<RevertFn>(
+        GetProcAddress(library_, "AvRevertMmThreadCharacteristics"));
+    if (set && revert_) {
+      DWORD task_index = 0;
+      handle_ = set(L"Pro Audio", &task_index);
+    }
+  }
+  ~AudioThreadBoost() {
+    if (handle_ && revert_)
+      revert_(handle_);
+    if (library_)
+      FreeLibrary(library_);
+  }
+  AudioThreadBoost(const AudioThreadBoost &) = delete;
+  AudioThreadBoost &operator=(const AudioThreadBoost &) = delete;
+  bool active() const { return handle_ != nullptr; }
+
+private:
+  using RevertFn = BOOL(WINAPI *)(HANDLE);
+  HMODULE library_ = nullptr;
+  RevertFn revert_ = nullptr;
+  HANDLE handle_ = nullptr;
+};
+#endif
+
 std::string module_file(const char *relative_path) {
   char *path = obs_module_file(relative_path);
   if (!path)
@@ -87,6 +132,8 @@ std::string selected_model_path(obs_data_t *settings,
     return quality_model_path();
   if (selection == DPDFNET_MODEL_LOW_CPU)
     return low_cpu_model_path();
+  if (const char *extra = dpdfnet_extra_model_file(selection))
+    return module_file(extra);
   const char *path = obs_data_get_string(settings, SETTING_MODEL_PATH);
   return path ? path : "";
 }
@@ -293,7 +340,8 @@ public:
     const bool had_selection =
         obs_data_has_user_value(settings, SETTING_MODEL_SELECTION);
     std::string selection = migrate_model_selection(settings);
-    if (!had_selection || selection != DPDFNET_MODEL_QUALITY)
+    if (!had_selection || (selection != DPDFNET_MODEL_QUALITY &&
+                           !dpdfnet_extra_model_file(selection)))
       selection = DPDFNET_MODEL_LOW_CPU;
     const int input_channel = -1; // mix all channels, as for a mono mic
 #else
@@ -575,6 +623,15 @@ public:
     if (!audio || !audio->frames)
       return audio;
 
+#ifdef _WIN32
+    static thread_local AudioThreadBoost audio_thread_boost;
+    static thread_local bool boost_logged = false;
+    if (!boost_logged) {
+      boost_logged = true;
+      blog(LOG_INFO, "[obs-dpdfnet] audio thread priority boost: %s",
+           audio_thread_boost.active() ? "on" : "unavailable");
+    }
+#endif
     const uint64_t callback_start = os_gettime_ns();
     const uint32_t obs_rate = audio_output_get_sample_rate(obs_get_audio());
     const size_t obs_channels =
@@ -1438,10 +1495,24 @@ obs_properties_t *filter_properties(void *data) {
   obs_property_t *selection = obs_properties_add_list(
       props, SETTING_MODEL_SELECTION, obs_module_text("LuxMic.Strength"),
       OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+  // Lightest to heaviest. Each label is the model name and rate, then a hint.
   obs_property_list_add_string(selection,
-                               obs_module_text("LuxMic.Model.Balanced"),
+                               obs_module_text("LuxMic.Model.Baseline16"),
+                               DPDFNET_MODEL_16K_BASELINE);
+  obs_property_list_add_string(selection,
+                               obs_module_text("LuxMic.Model.DPDFNet2_16"),
+                               DPDFNET_MODEL_16K_DPDFNET2);
+  obs_property_list_add_string(selection,
+                               obs_module_text("LuxMic.Model.DPDFNet4_16"),
+                               DPDFNET_MODEL_16K_DPDFNET4);
+  obs_property_list_add_string(selection,
+                               obs_module_text("LuxMic.Model.DPDFNet2_48"),
                                DPDFNET_MODEL_LOW_CPU);
-  obs_property_list_add_string(selection, obs_module_text("LuxMic.Model.High"),
+  obs_property_list_add_string(selection,
+                               obs_module_text("LuxMic.Model.DPDFNet8_16"),
+                               DPDFNET_MODEL_16K_DPDFNET8);
+  obs_property_list_add_string(selection,
+                               obs_module_text("LuxMic.Model.DPDFNet8_48"),
                                DPDFNET_MODEL_QUALITY);
   obs_property_t *gain = obs_properties_add_float_slider(
       props, SETTING_OUTPUT_GAIN_DB, obs_module_text("LuxMic.Gain"), -12.0,

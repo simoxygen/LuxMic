@@ -73,6 +73,11 @@ def main():
     frames = prepare_audio(wav, audio)
     for model in manifest["models"]:
         name = model["name"]
+        if name.endswith("_16khz"):
+            # The upstream 16 kHz exports carry no output_delay_hops metadata, so
+            # the plugin cannot load them unmodified. The digest is still checked.
+            check_hash(ROOT / "models" / (name + ".onnx"), model["sha256"])
+            continue
         original = work / (name + ".onnx")
         shipped = ROOT / "models" / original.name
         url = f"https://huggingface.co/{manifest['source']}/resolve/{manifest['revision']}/{model['file']}"

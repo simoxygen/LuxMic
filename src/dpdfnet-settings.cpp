@@ -23,8 +23,21 @@ bool dpdfnet_paths_equivalent(const std::string &left,
   return !error && normalized_left == normalized_right;
 }
 
+const char *dpdfnet_extra_model_file(const std::string &selection) {
+  if (selection == DPDFNET_MODEL_16K_BASELINE)
+    return "models/baseline_16khz.onnx";
+  if (selection == DPDFNET_MODEL_16K_DPDFNET2)
+    return "models/dpdfnet2_16khz.onnx";
+  if (selection == DPDFNET_MODEL_16K_DPDFNET4)
+    return "models/dpdfnet4_16khz.onnx";
+  if (selection == DPDFNET_MODEL_16K_DPDFNET8)
+    return "models/dpdfnet8_16khz.onnx";
+  return nullptr;
+}
+
 bool dpdfnet_known_model_selection(const std::string &selection) {
-  return selection == DPDFNET_MODEL_QUALITY ||
+  return dpdfnet_extra_model_file(selection) != nullptr ||
+         selection == DPDFNET_MODEL_QUALITY ||
          selection == DPDFNET_MODEL_LOW_CPU ||
          selection == DPDFNET_MODEL_CUSTOM;
 }

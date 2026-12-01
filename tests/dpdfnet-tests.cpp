@@ -1549,6 +1549,55 @@ void test_resampled_stream(const std::filesystem::path &fixtures,
   require(processed > 4, "resampled path produced no audio after reset");
 }
 
+// LuxMic: the bundled 16 kHz models run behind the 48 kHz and 44.1 kHz
+// resamplers and keep the stream finite and aligned.
+void test_bundled_16khz_models(const std::string &sibling_model_path) {
+  const std::filesystem::path models_dir =
+      std::filesystem::path(sibling_model_path).parent_path();
+  for (const char *selection :
+       {DPDFNET_MODEL_16K_BASELINE, DPDFNET_MODEL_16K_DPDFNET2,
+        DPDFNET_MODEL_16K_DPDFNET4, DPDFNET_MODEL_16K_DPDFNET8}) {
+    require(dpdfnet_known_model_selection(selection),
+            "16 kHz selection is not a known selection");
+    const char *relative = dpdfnet_extra_model_file(selection);
+    require(relative != nullptr, "16 kHz selection has no model file");
+    const std::filesystem::path path =
+        models_dir / std::filesystem::path(relative).filename();
+    for (const uint32_t sample_rate : {48000u, 44100u}) {
+      DpdfnetProcessor processor = make_processor(path.string(), sample_rate);
+      require(processor.snapshot().model_rate == 16000,
+              "16 kHz model did not report a 16 kHz rate");
+      const uint32_t packet_frames = sample_rate / 100;
+      std::vector<float> packet_data(packet_frames);
+      uint64_t timestamp = NS_PER_SECOND;
+      size_t processed = 0;
+      for (size_t packet_index = 0; packet_index < 100; ++packet_index) {
+        for (uint32_t i = 0; i < packet_frames; ++i) {
+          const double t = static_cast<double>(packet_index * packet_frames + i) /
+                           static_cast<double>(sample_rate);
+          packet_data[i] = static_cast<float>(0.05 * std::sin(6.2831853 * 220.0 * t));
+        }
+        DpdfnetAudioPacket packet;
+        packet.data[0] = packet_data.data();
+        packet.frames = packet_frames;
+        packet.timestamp = timestamp;
+        const auto result = processor.process(packet);
+        require(result.disposition != DpdfnetDisposition::Passthrough,
+                "16 kHz model passed audio through");
+        if (result.disposition == DpdfnetDisposition::Processed) {
+          ++processed;
+          for (uint32_t frame = 0; frame < result.frames; ++frame)
+            require(std::isfinite(result.data[0][frame]) &&
+                        std::fabs(result.data[0][frame]) < 2.0f,
+                    "16 kHz model produced invalid audio");
+        }
+        timestamp += 10'000'000;
+      }
+      require(processed > 80, "16 kHz model did not reach steady state");
+    }
+  }
+}
+
 void test_resampled_timestamp_refresh(const std::string &model_path,
                                       uint32_t sample_rate) {
   // Bypass off, so the comparison sees the model and STFT lanes, not just
@@ -2085,6 +2134,9 @@ int main(int argc, char **argv) {
   const std::filesystem::path fixtures = argv[3];
   bool passed = true;
   passed = run_test("ring", test_ring) && passed;
+  passed = run_test("bundled 16 kHz models",
+                    [&] { test_bundled_16khz_models(low_cpu_model); }) &&
+           passed;
   passed =
       run_test("realtime budget guard", test_realtime_budget_guard) && passed;
   passed = run_test("overload retry schedule", test_overload_retry_schedule) &&
