@@ -4,6 +4,7 @@
 #include "../src/dpdfnet-realtime-guard.hpp"
 #include "../src/dpdfnet-settings.hpp"
 #include "../src/ring.hpp"
+#include "voice-polish-tests.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -2134,6 +2135,9 @@ int main(int argc, char **argv) {
   const std::filesystem::path fixtures = argv[3];
   bool passed = true;
   passed = run_test("ring", test_ring) && passed;
+  passed = run_test("voice tone and de-esser",
+                    [] { luxmic_test::test_voice_polish(); }) &&
+           passed;
   passed = run_test("bundled 16 kHz models",
                     [&] { test_bundled_16khz_models(low_cpu_model); }) &&
            passed;

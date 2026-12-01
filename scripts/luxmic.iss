@@ -21,6 +21,7 @@ OutputBaseFilename=LuxMic-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\assets\logo.ico
 UninstallDisplayName=LuxMic (OBS noise suppression)
 CloseApplications=no
 [InstallDelete]

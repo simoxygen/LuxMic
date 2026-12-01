@@ -3,6 +3,7 @@
 #include "dpdfnet-processor.hpp"
 #include "dpdfnet-realtime-guard.hpp"
 #include "dpdfnet-settings.hpp"
+#include "voice-polish.hpp"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -44,6 +45,8 @@ constexpr const char *SETTING_WET_MIX = "wet_mix";
 constexpr const char *SETTING_OUTPUT_GAIN_DB = "output_gain_db";
 constexpr const char *SETTING_BYPASS = "bypass";
 constexpr const char *SETTING_SHOW_DETAILS = "show_details";
+constexpr const char *SETTING_VOICE_TONE = "voice_tone";
+constexpr const char *SETTING_DEESS = "deess";
 
 constexpr const char *QUALITY_MODEL_FILE = "models/dpdfnet8_48khz_hr.onnx";
 constexpr const char *LOW_CPU_MODEL_FILE = "models/dpdfnet2_48khz_hr.onnx";
@@ -366,6 +369,20 @@ public:
     controls.bypass = false; // always on; use the eye icon in OBS to bypass
 #endif
     const bool show_details = obs_data_get_bool(settings, SETTING_SHOW_DETAILS);
+#ifndef DPDFNET_FILTER_TEST_HOOKS
+    {
+      // LuxMic voice finishing: Voice tone on/off and the de-esser level.
+      luxmic::Params pp;
+      pp.tone = obs_data_get_int(settings, SETTING_VOICE_TONE) != 0;
+      pp.deess = static_cast<luxmic::DeEss>(std::clamp<int>(
+          static_cast<int>(obs_data_get_int(settings, SETTING_DEESS)), 0, 3));
+      const uint32_t rate = audio_output_get_sample_rate(obs_get_audio());
+      std::lock_guard<std::mutex> lock(mutex_);
+      polish_params_ = pp;
+      polish_rate_ = rate;
+      polish_.configure(polish_params_, rate);
+    }
+#endif
     const uint32_t obs_rate = audio_output_get_sample_rate(obs_get_audio());
     const size_t obs_channels =
         std::clamp<size_t>(audio_output_get_channels(obs_get_audio()), 1,
@@ -732,6 +749,22 @@ public:
       }
       output = &output_audio_;
     }
+
+#ifndef DPDFNET_FILTER_TEST_HOOKS
+    // Voice tone and de-esser run on the finished audio, inside the lock.
+    if (output && output->frames && polish_params_.active()) {
+      if (polish_rate_ != obs_rate) {
+        polish_rate_ = obs_rate;
+        polish_.configure(polish_params_, obs_rate);
+      }
+      for (size_t channel = 0; channel < obs_channels; ++channel) {
+        if (output->data[channel])
+          polish_.process(channel,
+                          reinterpret_cast<float *>(output->data[channel]),
+                          output->frames);
+      }
+    }
+#endif
 
     const uint64_t processing_finished = os_gettime_ns();
     const uint64_t deadline_ns =
@@ -1341,6 +1374,9 @@ private:
   mutable std::mutex mutex_;
   mutable std::mutex update_mutex_;
   DpdfnetProcessor processor_;
+  luxmic::Chain polish_;
+  luxmic::Params polish_params_;
+  uint32_t polish_rate_ = 0;
   DpdfnetControls controls_;
   CallbackTimings timings_;
   DpdfnetRealtimeBudgetGuard realtime_guard_;
@@ -1402,6 +1438,9 @@ void filter_defaults(obs_data_t *settings) {
   obs_data_set_default_double(settings, SETTING_OUTPUT_GAIN_DB, 0.0);
   obs_data_set_default_bool(settings, SETTING_BYPASS, false);
   obs_data_set_default_bool(settings, SETTING_SHOW_DETAILS, false);
+  // LuxMic voice finishing: on by default, both can be turned off.
+  obs_data_set_default_int(settings, SETTING_VOICE_TONE, 1);
+  obs_data_set_default_int(settings, SETTING_DEESS, 2);
 }
 
 obs_text_info_type status_info_type(StatusSeverity severity) {
@@ -1514,6 +1553,18 @@ obs_properties_t *filter_properties(void *data) {
   obs_property_list_add_string(selection,
                                obs_module_text("LuxMic.Model.DPDFNet8_48"),
                                DPDFNET_MODEL_QUALITY);
+  obs_property_t *tone = obs_properties_add_list(
+      props, SETTING_VOICE_TONE, obs_module_text("LuxMic.Tone"),
+      OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+  obs_property_list_add_int(tone, obs_module_text("LuxMic.Tone.Off"), 0);
+  obs_property_list_add_int(tone, obs_module_text("LuxMic.Tone.Dynamic"), 1);
+  obs_property_t *deess = obs_properties_add_list(
+      props, SETTING_DEESS, obs_module_text("LuxMic.DeEss"),
+      OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+  obs_property_list_add_int(deess, obs_module_text("LuxMic.DeEss.Off"), 0);
+  obs_property_list_add_int(deess, obs_module_text("LuxMic.DeEss.Light"), 1);
+  obs_property_list_add_int(deess, obs_module_text("LuxMic.DeEss.Medium"), 2);
+  obs_property_list_add_int(deess, obs_module_text("LuxMic.DeEss.High"), 3);
   obs_property_t *gain = obs_properties_add_float_slider(
       props, SETTING_OUTPUT_GAIN_DB, obs_module_text("LuxMic.Gain"), -12.0,
       12.0, 0.1);
