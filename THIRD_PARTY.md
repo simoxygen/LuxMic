@@ -42,3 +42,7 @@ Every install that bundles ONNX Runtime also carries its `LICENSE`, as
 `ONNXRuntime-LICENSE.txt`, and its `ThirdPartyNotices.txt` in the plugin's data
 folder: the Windows installer and release zip require both, and a CMake install
 copies them from the ONNX Runtime package and warns if they are missing.
+
+## LuxMic Clean (Premiere panel)
+
+The Premiere package bundles `ffmpeg.exe` 7.1.1 (Gyan.dev "essentials" build, GPL, https://github.com/GyanD/codexffmpeg/releases/tag/7.1.1, license text shipped as `FFMPEG-LICENSE.txt`) to read the audio of the selected clip. It runs as a separate program. It also uses ONNX Runtime and the DPDFNet8 48 kHz model, as the OBS plugin does.

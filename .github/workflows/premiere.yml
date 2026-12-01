@@ -1,0 +1,129 @@
+name: Premiere panel
+
+on:
+  push:
+    tags: ['premiere-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch pinned dependencies
+        shell: pwsh
+        run: |
+          . ./scripts/dependency-versions.ps1
+          New-Item -ItemType Directory -Force build/dl | Out-Null
+          function Get-Pinned($uris, $out, $sha) {
+            foreach ($u in $uris) {
+              try {
+                Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing
+                if ((Get-FileHash $out -Algorithm SHA256).Hash.ToLowerInvariant() -eq $sha) { return }
+                Write-Host "Hash mismatch from $u"
+              } catch { Write-Host "Download failed from $u" }
+            }
+            throw "Could not fetch $out with the pinned hash"
+          }
+          $ortVer = $DpdfnetDefaultOnnxRuntimeVersion
+          Get-Pinned @(
+            "https://github.com/microsoft/onnxruntime/releases/download/v$ortVer/onnxruntime-win-x64-$ortVer.zip",
+            (Get-DpdfnetOnnxRuntimeMirrorUri $ortVer)
+          ) build/dl/ort.zip $DpdfnetKnownOnnxRuntimeHashes[$ortVer]
+          Get-Pinned @("https://github.com/mborgerding/kissfft/archive/refs/tags/131.1.0.zip") `
+            build/dl/kiss.zip "9c2e19cc34ed910dcb509fd8ab561a523b923b6578703ace8c8f37f5a286bb25"
+          Get-Pinned @("https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-essentials_build.zip") `
+            build/dl/ffmpeg.zip "04861d3339c5ebe38b56c19a15cf2c0cc97f5de4fa8910e4d47e5e6404e4a2d4"
+          Expand-Archive build/dl/ort.zip build/dl/ort
+          Expand-Archive build/dl/kiss.zip build/dl/kiss
+          Expand-Archive build/dl/ffmpeg.zip build/dl/ffmpeg
+
+      - name: Build luxmic-clean
+        shell: pwsh
+        run: |
+          . ./scripts/dependency-versions.ps1
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2]) }
+          }
+          $ort = (Resolve-Path "build/dl/ort/onnxruntime-win-x64-$DpdfnetDefaultOnnxRuntimeVersion").Path
+          $kiss = (Resolve-Path "build/dl/kiss/kissfft-131.1.0").Path
+          New-Item -ItemType Directory -Force build/helper | Out-Null
+          cl /nologo /std:c++17 /EHsc /W4 /permissive- /MT /O2 /Dkiss_fft_scalar=float /DNOMINMAX /DWIN32 /D_WINDOWS `
+            "/Ipremiere/stubs" "/I$ort/include" "/I$kiss" `
+            tools/luxmic-clean.cpp src/dpdfnet-model.cpp src/dpdfnet-processor.cpp src/stft.cpp `
+            "$kiss/kiss_fft.c" "$kiss/kiss_fftr.c" `
+            /Fe:build/helper/luxmic-clean.exe /Fo:build/helper/ `
+            /link /NOLOGO "$ort/lib/onnxruntime.lib"
+          if ($LASTEXITCODE -ne 0) { throw "cl.exe failed" }
+          Copy-Item "$ort/lib/onnxruntime.dll","$ort/lib/onnxruntime_providers_shared.dll" build/helper/
+          Copy-Item models/dpdfnet8_48khz_hr.onnx build/helper/
+          Copy-Item build/dl/ffmpeg/ffmpeg-7.1.1-essentials_build/bin/ffmpeg.exe build/helper/
+          Copy-Item build/dl/ffmpeg/ffmpeg-7.1.1-essentials_build/LICENSE build/helper/FFMPEG-LICENSE.txt
+
+      - name: Selftest
+        shell: pwsh
+        run: |
+          $out = & build/helper/luxmic-clean.exe --selftest build/helper/dpdfnet8_48khz_hr.onnx
+          $out
+          if ($LASTEXITCODE -ne 0 -or ($out -join "`n") -notmatch "PASS luxmic-clean selftest") { throw "selftest failed" }
+
+      - name: End-to-end check with ffmpeg
+        shell: pwsh
+        run: |
+          # 6 s of a 440 Hz tone, taken from a 2 s offset, through the real command line.
+          & build/helper/ffmpeg.exe -v error -y -f lavfi -i "sine=frequency=440:duration=10:sample_rate=44100" -ac 1 build/e2e-in.m4a
+          if ($LASTEXITCODE -ne 0) { throw "could not make test input" }
+          $log = & build/helper/luxmic-clean.exe --model build/helper/dpdfnet8_48khz_hr.onnx `
+            --ffmpeg build/helper/ffmpeg.exe --in build/e2e-in.m4a --out build/e2e-out.wav `
+            --start 2 --dur 6 --threads 2
+          $log | Select-Object -Last 4
+          if ($LASTEXITCODE -ne 0 -or ($log -join "`n") -notmatch "PROGRESS 100") { throw "end-to-end run failed" }
+          $bytes = (Get-Item build/e2e-out.wav).Length
+          # 6 s * 48000 * 4 bytes + 44 byte header (mono)
+          if ($bytes -ne (6 * 48000 * 4 + 44)) { throw "output length is wrong: $bytes bytes" }
+          Write-Host "PASS end-to-end length check ($bytes bytes)"
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $root = "build/pkg/LuxMic-Premiere"
+          New-Item -ItemType Directory -Force "$root/panel/bin" | Out-Null
+          Copy-Item -Recurse premiere/panel/* "$root/panel/"
+          Copy-Item premiere/install.bat, premiere/uninstall.bat $root
+          Copy-Item build/helper/* "$root/panel/bin/"
+          Copy-Item LICENSE "$root/LICENSE.txt"
+          Compress-Archive -Path "$root" -DestinationPath build/LuxMic-Premiere.zip
+          (Get-Item build/LuxMic-Premiere.zip).Length
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: premiere-release
+          if-no-files-found: error
+          path: build/LuxMic-Premiere.zip
+
+  release:
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/premiere-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: premiere-release
+          path: build
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" \
+            --title "LuxMic Clean for Premiere ${GITHUB_REF_NAME#premiere-v}" \
+            --notes "Premiere Pro panel that removes noise from selected clips offline. Unzip, run install.bat. Not tested in Premiere by the CI." \
+            --latest=false \
+            build/LuxMic-Premiere.zip
