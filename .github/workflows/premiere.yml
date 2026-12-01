@@ -96,7 +96,7 @@ jobs:
           New-Item -ItemType Directory -Force "$root/panel/bin" | Out-Null
           Copy-Item -Recurse premiere/panel/* "$root/panel/"
           Copy-Item premiere/install.bat, premiere/uninstall.bat $root
-          Copy-Item build/helper/* "$root/panel/bin/"
+          Copy-Item build/helper/* "$root/panel/bin/" -Exclude *.obj
           Copy-Item LICENSE "$root/LICENSE.txt"
           Compress-Archive -Path "$root" -DestinationPath build/LuxMic-Premiere.zip
           (Get-Item build/LuxMic-Premiere.zip).Length
