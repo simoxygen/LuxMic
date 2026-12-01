@@ -30,6 +30,24 @@
     go.className = on ? 'cancel' : '';
   }
 
+  // Counts the audio streams in the source file. LuxMic only cleans files with
+  // exactly one, so it can never clean a different track than the clip uses.
+  function audioStreams(file) {
+    return new Promise(function (resolve) {
+      var ff = path.join(extDir(), 'bin', 'ffmpeg.exe');
+      var text = '';
+      var c;
+      try { c = cp.spawn(ff, ['-hide_banner', '-i', file], { windowsHide: true }); }
+      catch (e) { resolve(-1); return; }
+      c.stderr.on('data', function (d) { text += d.toString(); });
+      c.on('error', function () { resolve(-1); });
+      c.on('close', function () {
+        var m = text.match(/Stream #\d+:\d+[^\n]*: Audio/g);
+        resolve(m ? m.length : (text.indexOf('Stream #') >= 0 ? 0 : -1));
+      });
+    });
+  }
+
   function clean(item, onProgress) {
     return new Promise(function (resolve, reject) {
       var dir = extDir();
@@ -78,6 +96,11 @@
         if (cancelled) throw new Error('Cancelled');
         if (!it.path) { notes.push('"' + it.name + '" has no media file'); continue; }
         if (it.speed) { notes.push('"' + it.name + '" has a speed change, skipped'); continue; }
+        var streams = await audioStreams(it.path);
+        if (streams !== 1) {
+          notes.push('"' + it.name + '": ' + (streams > 1 ? 'file has ' + streams + ' audio tracks, not supported' : 'could not read the audio of this file') + ', skipped');
+          continue;
+        }
         say(items.length > 1 ? 'Cleaning ' + (i + 1) + ' of ' + items.length : 'Cleaning');
         var out = await clean(it, function (p) { setBar((i * 100 + p) / items.length); });
         setBar(((i + 1) * 100) / items.length - 1);
