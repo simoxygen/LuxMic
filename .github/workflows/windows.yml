@@ -166,7 +166,6 @@ jobs:
           fi
           cp "$zip" build/LuxMic-Windows.zip
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" \
-            --prerelease \
             --title "LuxMic $version" \
             --notes-file "build/release-notes-v$version.md" \
             build/LuxMic-Windows.zip \
