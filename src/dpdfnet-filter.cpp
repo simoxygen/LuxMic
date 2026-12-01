@@ -77,10 +77,9 @@ public:
     }
   }
   ~AudioThreadBoost() {
+    // avrt.dll stays loaded: this thread may outlive the plugin's DLL.
     if (handle_ && revert_)
       revert_(handle_);
-    if (library_)
-      FreeLibrary(library_);
   }
   AudioThreadBoost(const AudioThreadBoost &) = delete;
   AudioThreadBoost &operator=(const AudioThreadBoost &) = delete;
@@ -1495,7 +1494,8 @@ obs_properties_t *filter_properties(void *data) {
   obs_property_t *selection = obs_properties_add_list(
       props, SETTING_MODEL_SELECTION, obs_module_text("LuxMic.Strength"),
       OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
-  // Lightest to heaviest. Each label is the model name and rate, then a hint.
+  // Lightest to heaviest by measured inference time (DPDFNet2 48 kHz and
+  // DPDFNet4 16 kHz are within a few percent). Each label is the model name and rate, then a hint.
   obs_property_list_add_string(selection,
                                obs_module_text("LuxMic.Model.Baseline16"),
                                DPDFNET_MODEL_16K_BASELINE);
@@ -1503,11 +1503,11 @@ obs_properties_t *filter_properties(void *data) {
                                obs_module_text("LuxMic.Model.DPDFNet2_16"),
                                DPDFNET_MODEL_16K_DPDFNET2);
   obs_property_list_add_string(selection,
-                               obs_module_text("LuxMic.Model.DPDFNet4_16"),
-                               DPDFNET_MODEL_16K_DPDFNET4);
-  obs_property_list_add_string(selection,
                                obs_module_text("LuxMic.Model.DPDFNet2_48"),
                                DPDFNET_MODEL_LOW_CPU);
+  obs_property_list_add_string(selection,
+                               obs_module_text("LuxMic.Model.DPDFNet4_16"),
+                               DPDFNET_MODEL_16K_DPDFNET4);
   obs_property_list_add_string(selection,
                                obs_module_text("LuxMic.Model.DPDFNet8_16"),
                                DPDFNET_MODEL_16K_DPDFNET8);
