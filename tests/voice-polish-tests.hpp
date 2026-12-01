@@ -15,6 +15,7 @@
 #include <vector>
 
 namespace luxmic_test {
+constexpr double kLxPi = 3.14159265358979323846;
 
 using namespace luxmic;
 
@@ -48,7 +49,7 @@ inline void add_vowel(std::vector<float> &x, size_t from, size_t to, double fs,
     if (f > 1000.0)
       a *= (1000.0 / f) * (1000.0 / f); // steep tilt above 1 kHz
     for (size_t i = 0; i < v.size(); ++i)
-      v[i] += static_cast<float>(a * std::sin(2 * kPi * f * (from + i) / fs));
+      v[i] += static_cast<float>(a * std::sin(2 * kLxPi * f * (from + i) / fs));
   }
   const double scale = rms / rms_of(v, 0, v.size());
   for (size_t i = 0; i < v.size(); ++i)
@@ -62,9 +63,9 @@ inline void add_sibilant(std::vector<float> &x, size_t from, size_t to,
   uint32_t seed = 12345;
   for (int k = 0; k < 40; ++k) {
     const double f = 4500.0 + (8500.0 - 4500.0) * (k + 0.5) / 40.0;
-    const double ph = 2 * kPi * lcg_unit(seed);
+    const double ph = 2 * kLxPi * lcg_unit(seed);
     for (size_t i = 0; i < v.size(); ++i)
-      v[i] += static_cast<float>(std::sin(2 * kPi * f * (from + i) / fs + ph));
+      v[i] += static_cast<float>(std::sin(2 * kLxPi * f * (from + i) / fs + ph));
   }
   const double scale = rms / rms_of(v, 0, v.size());
   for (size_t i = 0; i < v.size(); ++i)
@@ -81,10 +82,10 @@ inline double band_power(const std::vector<float> &x, size_t start, double fs,
   for (size_t k = k_lo; k <= k_hi; ++k) {
     double re = 0, im = 0;
     for (size_t n = 0; n < N; ++n) {
-      const double w = 0.5 - 0.5 * std::cos(2 * kPi * n / N);
+      const double w = 0.5 - 0.5 * std::cos(2 * kLxPi * n / N);
       const double v = x[start + n] * w;
-      re += v * std::cos(2 * kPi * k * n / N);
-      im -= v * std::sin(2 * kPi * k * n / N);
+      re += v * std::cos(2 * kLxPi * k * n / N);
+      im -= v * std::sin(2 * kLxPi * k * n / N);
     }
     total += re * re + im * im;
   }
@@ -104,7 +105,7 @@ inline double sine_gain_db(const Params &p, double f, double fs) {
   const size_t n = static_cast<size_t>(fs);
   std::vector<float> x(n);
   for (size_t i = 0; i < n; ++i)
-    x[i] = static_cast<float>(0.05 * std::sin(2 * kPi * f * i / fs));
+    x[i] = static_cast<float>(0.05 * std::sin(2 * kLxPi * f * i / fs));
   const auto y = run_chain(p, x, fs);
   return db_of(rms_of(y, n / 2, n), rms_of(x, n / 2, n));
 }
