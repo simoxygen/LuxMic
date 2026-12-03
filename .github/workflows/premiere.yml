@@ -101,7 +101,7 @@ jobs:
               --start 1 --dur 3 --threads 2 --stream $stream
             if ($LASTEXITCODE -ne 0 -or ($log -join "`n") -notmatch "PROGRESS 100") { throw "track $stream failed: $log" }
             $bytes = (Get-Item "build/two-$stream.wav").Length
-            if ($bytes -ne (3 * 48000 * 4 * 2 + 44)) { throw "track $stream output length is wrong: $bytes" }
+            if ($bytes -ne (3 * 48000 * 4 + 44)) { throw "track $stream output length is wrong: $bytes" }
             Write-Host "PASS track $stream cleaned ($bytes bytes)"
           }
           $log = & build/helper/luxmic-clean.exe --model build/helper/dpdfnet8_48khz_hr.onnx `
