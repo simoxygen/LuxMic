@@ -108,6 +108,7 @@ jobs:
             --ffmpeg build/helper/ffmpeg.exe --in build/two.mp4 --out build/two-bad.wav --start 0 --dur 2 --stream 5
           if ($LASTEXITCODE -eq 0) { throw "a missing track must fail" }
           Write-Host "PASS missing track is refused: $($log | Select-Object -Last 1)"
+          $global:LASTEXITCODE = 0
 
       - name: Package
         shell: pwsh
