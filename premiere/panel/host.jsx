@@ -5,10 +5,32 @@ function lux_q(s) {
   return '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n\t]+/g, ' ') + '"';
 }
 
+function lux_same(a, b) {
+  try {
+    if (a.nodeId && b.nodeId) return a.nodeId == b.nodeId;
+  } catch (e) {}
+  return a.name == b.name && Math.abs(a.start.seconds - b.start.seconds) < 0.001 &&
+    Math.abs(a.end.seconds - b.end.seconds) < 0.001;
+}
+
+// Selected audio clips, plus the audio linked to any selected video clip.
+// Video clips with no linked audio are listed separately.
 function lux_selection() {
   try {
     var seq = app.project.activeSequence;
-    if (!seq) return '{"error":"Open a sequence first"}';
+    if (!seq) return '{"items":[],"videos":[]}';
+    var selVideo = [];
+    for (var v = 0; v < seq.videoTracks.numTracks; v++) {
+      var vt = seq.videoTracks[v];
+      for (var w = 0; w < vt.clips.numItems; w++) {
+        var vc = vt.clips[w];
+        var vs = false;
+        try { vs = vc.isSelected(); } catch (e0) {}
+        if (vs) selVideo.push(vc);
+      }
+    }
+    var videoHasAudio = [];
+    for (var z = 0; z < selVideo.length; z++) videoHasAudio.push(false);
     var parts = [];
     for (var t = 0; t < seq.audioTracks.numTracks; t++) {
       var tr = seq.audioTracks[t];
@@ -16,6 +38,16 @@ function lux_selection() {
         var c = tr.clips[k];
         var sel = false;
         try { sel = c.isSelected(); } catch (e) {}
+        for (var y = 0; y < selVideo.length; y++) {
+          try {
+            var linked = selVideo[y].getLinkedItems();
+            for (var li = 0; li < linked.numItems; li++) {
+              if (linked[li].mediaType == 'Audio' && lux_same(linked[li], c)) {
+                sel = true; videoHasAudio[y] = true;
+              }
+            }
+          } catch (e1) {}
+        }
         if (!sel) continue;
         var p = '';
         try { p = c.projectItem.getMediaPath(); } catch (e2) {}
@@ -28,7 +60,14 @@ function lux_selection() {
           ',"endSec":' + c.end.seconds + ',"speed":' + (speed ? 'true' : 'false') + '}');
       }
     }
-    return '{"items":[' + parts.join(',') + ']}';
+    var vids = [];
+    for (var q = 0; q < selVideo.length; q++) {
+      if (videoHasAudio[q]) continue;
+      var vp = '';
+      try { vp = selVideo[q].projectItem.getMediaPath(); } catch (e3) {}
+      vids.push('{"name":' + lux_q(selVideo[q].name) + ',"path":' + lux_q(vp) + '}');
+    }
+    return '{"items":[' + parts.join(',') + '],"videos":[' + vids.join(',') + ']}';
   } catch (e) {
     return '{"error":' + lux_q('Premiere error: ' + e) + '}';
   }

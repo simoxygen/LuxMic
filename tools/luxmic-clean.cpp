@@ -3,7 +3,7 @@
 // Offline noise removal for the LuxMic Premiere panel.
 //
 //   luxmic-clean --model M.onnx --ffmpeg ffmpeg.exe --in SRC --out OUT.wav
-//                [--start SECONDS] [--dur SECONDS] [--threads N]
+//                [--start SECONDS] [--dur SECONDS] [--threads N] [--stream N]
 //   luxmic-clean --selftest M.onnx
 //
 // Decodes the audio range with ffmpeg, runs the same DPDFNet streaming
@@ -422,6 +422,7 @@ int wmain(int argc, wchar_t **argv) {
     fs::path model, ffmpeg, input, output;
     double start = 0.0, dur = -1.0;
     unsigned threads = default_threads();
+    int stream = 0; // which audio track of the file, counting from 0
     bool self = false;
     for (int i = 1; i < argc; ++i) {
       const std::wstring a = argv[i];
@@ -445,6 +446,8 @@ int wmain(int argc, wchar_t **argv) {
         start = std::stod(val());
       else if (a == L"--dur")
         dur = std::stod(val());
+      else if (a == L"--stream")
+        stream = std::max(0, std::stoi(val()));
       else if (a == L"--threads")
         threads = std::max(1, std::stoi(val()));
       else
@@ -464,16 +467,17 @@ int wmain(int argc, wchar_t **argv) {
         fs::temp_directory_path() /
         (L"luxmic-decoded-" + std::to_wstring(GetCurrentProcessId()) + L".wav");
     wchar_t t1[64], t2[64];
+    const std::wstring map = L" -map 0:a:" + std::to_wstring(stream) + L" ";
     swprintf(t1, 64, L"%.6f", std::max(0.0, start));
     swprintf(t2, 64, L"%.6f", dur);
     const std::wstring cmd =
         q(ffmpeg) + L" -nostdin -v error -y -ss " + t1 + L" -t " + t2 +
-        L" -i " + q(input) + L" -map 0:a:0 -vn -ar 48000 -ac 2 -c:a pcm_f32le " +
+        L" -i " + q(input) + map + L"-vn -ar 48000 -ac 2 -c:a pcm_f32le " +
         q(tmp);
     // Mono sources stay mono: ask ffmpeg for the real layout first.
     const std::wstring cmd_mono =
         q(ffmpeg) + L" -nostdin -v error -y -ss " + t1 + L" -t " + t2 +
-        L" -i " + q(input) + L" -map 0:a:0 -vn -ar 48000 -c:a pcm_f32le " +
+        L" -i " + q(input) + map + L"-vn -ar 48000 -c:a pcm_f32le " +
         q(tmp);
     int rc = run_process(cmd_mono);
     Audio in;

@@ -5,24 +5,29 @@
 <style>
   html, body { margin: 0; height: 100%; background: #232323; color: #d8d8d8;
     font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; overflow: hidden; }
-  #wrap { box-sizing: border-box; height: 100%; padding: 16px; display: flex;
-    flex-direction: column; justify-content: center; gap: 12px; }
-  #go { height: 36px; border: 0; border-radius: 6px; background: #2dd4b0; color: #0b1a17;
+  body { display: flex; align-items: center; justify-content: center; }
+  #box { width: 200px; display: flex; flex-direction: column; gap: 10px; }
+  #go { height: 34px; border: 0; border-radius: 6px; background: #2dd4b0; color: #0b1a17;
     font-size: 13px; font-weight: 600; cursor: pointer; }
-  #go:hover { background: #4be3c2; }
+  #go:hover:not(:disabled) { background: #4be3c2; }
+  #go:disabled { background: #3a3a3a; color: #777; cursor: default; }
   #go.cancel { background: #3a3a3a; color: #d8d8d8; }
-  #bar { height: 8px; border-radius: 4px; background: #3a3a3a; overflow: hidden; }
+  #track { display: none; height: 26px; border: 0; border-radius: 6px; background: #3a3a3a;
+    color: #d8d8d8; font-size: 12px; padding: 0 6px; }
+  #bar { height: 6px; border-radius: 3px; background: #3a3a3a; overflow: hidden; }
   #fill { height: 100%; width: 0%; background: #2dd4b0; transition: width .15s linear; }
-  #row { display: flex; justify-content: space-between; min-height: 16px; color: #9a9a9a; }
-  #msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #row { display: flex; justify-content: space-between; gap: 8px; min-height: 32px; align-items: flex-start; color: #9a9a9a; }
+  #msg { flex: 1; line-height: 1.3; }
   #msg.err { color: #ff8a80; }
+  #pct { white-space: nowrap; }
 </style>
 </head>
 <body>
-<div id="wrap">
-  <button id="go">Clean selected audio</button>
+<div id="box">
+  <button id="go" disabled>Clean audio</button>
+  <select id="track"></select>
   <div id="bar"><div id="fill"></div></div>
-  <div id="row"><span id="msg"></span><span id="pct"></span></div>
+  <div id="row"><span id="msg">Select an audio clip</span><span id="pct"></span></div>
 </div>
 <script src="panel.js"></script>
 </body>

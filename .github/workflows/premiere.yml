@@ -89,6 +89,26 @@ jobs:
           if ($bytes -ne (6 * 48000 * 4 + 44)) { throw "output length is wrong: $bytes bytes" }
           Write-Host "PASS end-to-end length check ($bytes bytes)"
 
+      - name: Two audio tracks, pick one
+        shell: pwsh
+        run: |
+          # OBS-style file: video plus two audio tracks (440 Hz and 880 Hz).
+          & build/helper/ffmpeg.exe -v error -y -f lavfi -i "testsrc=size=320x180:rate=10:duration=5" -f lavfi -i "sine=frequency=440:duration=5:sample_rate=48000" -f lavfi -i "sine=frequency=880:duration=5:sample_rate=48000" -map 0:v -map 1:a -map 2:a -c:v mpeg4 -c:a aac build/two.mp4
+          if ($LASTEXITCODE -ne 0) { throw "could not make two-track test file" }
+          foreach ($stream in 0, 1) {
+            $log = & build/helper/luxmic-clean.exe --model build/helper/dpdfnet8_48khz_hr.onnx `
+              --ffmpeg build/helper/ffmpeg.exe --in build/two.mp4 --out "build/two-$stream.wav" `
+              --start 1 --dur 3 --threads 2 --stream $stream
+            if ($LASTEXITCODE -ne 0 -or ($log -join "`n") -notmatch "PROGRESS 100") { throw "track $stream failed: $log" }
+            $bytes = (Get-Item "build/two-$stream.wav").Length
+            if ($bytes -ne (3 * 48000 * 4 * 2 + 44)) { throw "track $stream output length is wrong: $bytes" }
+            Write-Host "PASS track $stream cleaned ($bytes bytes)"
+          }
+          $log = & build/helper/luxmic-clean.exe --model build/helper/dpdfnet8_48khz_hr.onnx `
+            --ffmpeg build/helper/ffmpeg.exe --in build/two.mp4 --out build/two-bad.wav --start 0 --dur 2 --stream 5
+          if ($LASTEXITCODE -eq 0) { throw "a missing track must fail" }
+          Write-Host "PASS missing track is refused: $($log | Select-Object -Last 1)"
+
       - name: Package
         shell: pwsh
         run: |

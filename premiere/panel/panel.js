@@ -26,7 +26,7 @@
   }
   function setRunning(on) {
     running = on; cancelled = false;
-    go.textContent = on ? 'Cancel' : 'Clean selected audio';
+    go.textContent = on ? 'Cancel' : 'Clean audio';
     go.className = on ? 'cancel' : '';
   }
 
@@ -48,7 +48,7 @@
     });
   }
 
-  function clean(item, onProgress) {
+  function clean(item, stream, onProgress) {
     return new Promise(function (resolve, reject) {
       var dir = extDir();
       var exe = path.join(dir, 'bin', 'luxmic-clean.exe');
@@ -59,7 +59,7 @@
       var args = ['--model', path.join(dir, 'bin', 'dpdfnet8_48khz_hr.onnx'),
         '--ffmpeg', path.join(dir, 'bin', 'ffmpeg.exe'),
         '--in', item.path, '--out', out,
-        '--start', String(item.inSec), '--dur', String(item.dur)];
+        '--start', String(item.inSec), '--dur', String(item.dur), '--stream', String(stream)];
       if (!fs.existsSync(exe)) { reject(new Error('Helper missing, run install.bat again')); return; }
       var buf = '', err = '', last = '';
       child = cp.spawn(exe, args, { windowsHide: true });
@@ -83,31 +83,84 @@
     });
   }
 
-  async function run() {
-    setRunning(true); setBar(0); say('Reading selection');
+  var cache = {}; // media path -> number of audio tracks
+  function streamsOf(file) {
+    if (!file) return Promise.resolve(-1);
+    if (cache[file] !== undefined) return Promise.resolve(cache[file]);
+    return audioStreams(file).then(function (n) { if (n >= 0) cache[file] = n; return n; });
+  }
+
+  var current = { items: [] }, lastKey = '', polling = false;
+  var trackSel = document.getElementById('track');
+
+  async function refresh() {
+    if (running || polling) return;
+    polling = true;
     try {
-      var sel = parse(await jsx('lux_selection()'));
+      var raw = await jsx('lux_selection()');
+      if (running) return;
+      if (raw === lastKey) return;
+      lastKey = raw;
+      var sel = parse(raw);
+      current = { items: [] };
+      go.disabled = true;
+      trackSel.style.display = 'none';
+      setBar(0); pct.textContent = '';
       if (sel.error) { say(sel.error, true); return; }
-      var items = sel.items;
-      if (!items.length) { say('Select an audio clip first', true); return; }
-      var placedAll = true, notes = [];
+      if (sel.items.length) {
+        var most = 1;
+        for (var i = 0; i < sel.items.length; i++) {
+          var n = await streamsOf(sel.items[i].path);
+          sel.items[i].streams = n;
+          if (n > most) most = n;
+        }
+        if (raw !== lastKey || running) return;
+        current = sel;
+        trackSel.innerHTML = '';
+        if (most > 1) {
+          for (var k = 1; k <= most; k++) {
+            var o = document.createElement('option');
+            o.value = String(k - 1); o.textContent = 'Audio track ' + k;
+            trackSel.appendChild(o);
+          }
+          trackSel.style.display = 'block';
+        }
+        go.disabled = false;
+        say(most > 1 ? 'This file has ' + most + ' audio tracks' : '');
+      } else if (sel.videos.length) {
+        var n2 = await streamsOf(sel.videos[0].path);
+        if (raw !== lastKey || running) return;
+        if (n2 === 0) say('This clip has no audio');
+        else say('Audio is unlinked. Select the audio clip');
+      } else {
+        say('Select an audio clip');
+      }
+    } finally {
+      polling = false;
+    }
+  }
+
+  async function run() {
+    setRunning(true); setBar(0); say('Starting');
+    try {
+      var items = current.items;
+      if (!items.length) { say('Select an audio clip', true); return; }
+      var stream = trackSel.style.display === 'none' ? 0 : parseInt(trackSel.value, 10) || 0;
+      var notes = [];
       for (var i = 0; i < items.length; i++) {
         var it = items[i];
         if (cancelled) throw new Error('Cancelled');
         if (!it.path) { notes.push('"' + it.name + '" has no media file'); continue; }
         if (it.speed) { notes.push('"' + it.name + '" has a speed change, skipped'); continue; }
-        var streams = await audioStreams(it.path);
-        if (streams !== 1) {
-          notes.push('"' + it.name + '": ' + (streams > 1 ? 'file has ' + streams + ' audio tracks, not supported' : 'could not read the audio of this file') + ', skipped');
-          continue;
-        }
+        if (it.streams < 1) { notes.push('"' + it.name + '": could not read the audio, skipped'); continue; }
+        var use = Math.min(stream, it.streams - 1);
         say(items.length > 1 ? 'Cleaning ' + (i + 1) + ' of ' + items.length : 'Cleaning');
-        var out = await clean(it, function (p) { setBar((i * 100 + p) / items.length); });
+        var out = await clean(it, use, function (p) { setBar((i * 100 + p) / items.length); });
         setBar(((i + 1) * 100) / items.length - 1);
         say('Adding to timeline');
         var res = parse(await jsx('lux_place(' + JSON.stringify({ t: it.t, k: it.k, out: out, startSec: it.startSec, endSec: it.endSec }) + ')'));
-        if (res.error) { notes.push(res.error); placedAll = false; }
-        else if (!res.placed) { notes.push(res.note || 'Added to project bin only'); placedAll = false; }
+        if (res.error) notes.push(res.error);
+        else if (!res.placed) notes.push(res.note || 'Added to project bin only');
       }
       setBar(100);
       if (notes.length) say(notes.join('. '), true);
@@ -117,8 +170,12 @@
       say(e.message === 'Cancelled' ? 'Cancelled' : e.message, e.message !== 'Cancelled');
     } finally {
       setRunning(false);
+      go.disabled = false;
     }
   }
+
+  setInterval(refresh, 800);
+  refresh();
 
   go.addEventListener('click', function () {
     if (!running) { run(); return; }
